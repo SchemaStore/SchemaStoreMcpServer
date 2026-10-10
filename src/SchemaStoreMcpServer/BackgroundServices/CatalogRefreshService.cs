@@ -3,7 +3,7 @@ using SchemaStoreMcpServer.Services;
 namespace SchemaStoreMcpServer.BackgroundServices;
 
 /// <summary>
-/// Background service that refreshes the schema catalog at startup and every 30 minutes.
+/// Background service that refreshes the schema catalog at startup and every 12 hours.
 /// </summary>
 public sealed class CatalogRefreshService(ISchemaCatalogService catalogService, ILogger<CatalogRefreshService> logger) : BackgroundService
 {

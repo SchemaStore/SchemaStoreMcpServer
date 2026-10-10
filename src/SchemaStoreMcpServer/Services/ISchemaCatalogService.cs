@@ -29,7 +29,7 @@ public interface ISchemaCatalogService
     IReadOnlyList<SchemaCatalogEntry> List(int limit, int offset);
 
     /// <summary>
-    /// Fetches the full JSON schema content from the given URL.
+    /// Fetches the full JSON schema content from the given URL, caching eligible responses for up to 15 minutes.
     /// </summary>
     Task<string> GetSchemaContentAsync(string url, CancellationToken cancellationToken = default);
 

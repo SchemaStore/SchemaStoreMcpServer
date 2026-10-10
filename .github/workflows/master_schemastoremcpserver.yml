@@ -26,6 +26,9 @@ jobs:
       - name: Build with dotnet
         run: dotnet build --configuration Release
 
+      - name: Run regression checks
+        run: dotnet run --project test/SchemaStoreMcpServer.RegressionTests -c Release --no-build
+
       - name: dotnet publish
         run: dotnet publish src/SchemaStoreMcpServer/SchemaStoreMcpServer.csproj -c Release -o ${{env.DOTNET_ROOT}}/myapp
 

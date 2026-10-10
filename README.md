@@ -153,14 +153,36 @@ src/SchemaStoreMcpServer/
 │   ├── ISchemaCatalogService.cs    # Interface
 │   └── SchemaCatalogService.cs     # Singleton: fetch, search, lookup, pagination
 ├── BackgroundServices/
-│   └── CatalogRefreshService.cs    # Refreshes catalog every 30 minutes
+│   └── CatalogRefreshService.cs    # Refreshes catalog every 12 hours
 └── Tools/
     └── SchemaTools.cs              # MCP tool definitions
 ```
 
-- The schema catalog is fetched from `https://www.schemastore.org/api/json/catalog.json` at startup and refreshed every 30 minutes.
+- The schema catalog is fetched from `https://www.schemastore.org/api/json/catalog.json` at startup and refreshed every 12 hours. Refreshes stream the response and use ETag/Last-Modified validators when supplied by the upstream server, avoiding downloads and deserialization for unchanged catalogs.
 - Search uses multi-term scoring across name (×10), description (×5), and fileMatch (×3).
 - Thread-safe catalog refresh via volatile reference swap.
+
+## Resource Usage on Smaller App Service Plans
+
+- Successful schema downloads are cached for **15 minutes** with an **8 MiB accounted-size budget** (UTF-16 content, URL keys, and approximate entry overhead). This is a cache budget, not a limit on total process memory. Individual entries exceeding **1 MiB** bypass the cache and are still returned in full. Cache contents are local to each process and are lost on restart.
+- Concurrent misses for the same cacheable URL share a download. Sixteen fixed lock stripes bound simultaneous schema downloads without an ever-growing per-URL lock dictionary; unrelated URLs in the same stripe may briefly wait for each other. Failed downloads are not cached, and cancellations/errors propagate to the caller.
+- **Freshness trade-off:** `getSchema` may return a document up to 15 minutes old. Search results, ranking (including ties), pagination, and MCP transports are unchanged.
+- Search scoring avoids per-catalog-entry anonymous objects and per-term file-pattern delegates, reducing allocation and garbage-collection pressure without retaining a query cache.
+- The catalog refresh interval remains 12 hours; the health endpoint does not trigger catalog downloads.
+
+Apps in the same [Azure App Service plan](https://learn.microsoft.com/azure/app-service/overview-hosting-plans) share its compute resources. After deploying, monitor **plan CPU Percentage and Memory Percentage**, plus app **Memory Working Set, request latency, HTTP 5xx, and restarts**, during peak traffic across all hosted sites. Local regression checks do not establish that a particular lower tier has sufficient capacity.
+
+If memory remains tight, measure workstation GC (`DOTNET_gcServer=0`) against the default server GC in a staging environment before changing production. It can reduce memory use at the cost of throughput. Do not disable Always On or change the MCP transport merely to save resources without testing cold starts and client compatibility.
+
+### Automated Regression Checks
+
+The dependency-free console checks use a fake upstream HTTP handler (no network calls) to verify search equivalence, pagination, conditional streamed refreshes, cache limits, concurrent downloads, errors, and cancellation. They also compare allocated bytes per search against the previous implementation on a synthetic 2,000-entry catalog and require at least a 30% reduction. Run:
+
+```powershell
+dotnet run --project test\SchemaStoreMcpServer.RegressionTests -c Release
+```
+
+Any failed check exits nonzero. These checks are a console executable rather than Test Explorer tests because this repository has no existing automated test framework.
 
 ## Requirements
 
